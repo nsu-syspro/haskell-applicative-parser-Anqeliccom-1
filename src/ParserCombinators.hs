@@ -7,6 +7,9 @@ import Parser
 
 import Control.Applicative
 
+import Data.Functor (void)
+import Data.Char (isSpace)
+
 -- | Parses single character
 --
 -- Usage example:
@@ -17,7 +20,7 @@ import Control.Applicative
 -- Failed [Position 0 (Unexpected 'a')]
 --
 char :: Char -> Parser Char
-char = error "TODO: define char"
+char ch = satisfy (== ch) 
 
 -- | Parses given string
 --
@@ -29,7 +32,7 @@ char = error "TODO: define char"
 -- Failed [Position 0 (Unexpected 'a')]
 --
 string :: String -> Parser String
-string = error "TODO: define string"
+string s = traverse char s
 
 -- | Skips zero or more space characters
 --
@@ -43,7 +46,7 @@ string = error "TODO: define string"
 -- Parsed "bar" (Position 3 "")
 --
 spaces :: Parser ()
-spaces = error "TODO: define spaces"
+spaces = void (many (satisfy isSpace))
 
 -- | Tries to consecutively apply each of given list of parsers until one succeeds.
 -- Returns the *first* succeeding parser as result or 'empty' if all of them failed.
@@ -58,7 +61,7 @@ spaces = error "TODO: define spaces"
 -- Parsed "ba" (Position 2 "r")
 --
 choice :: (Foldable t, Alternative f) => t (f a) -> f a
-choice = error "TODO: define choice"
+choice = foldr (<|>) empty
 
 -- Discover and implement more useful parser combinators below
 --

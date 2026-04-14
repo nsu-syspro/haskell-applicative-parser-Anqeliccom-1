@@ -21,6 +21,8 @@ module Parser
   ) where
 
 import Control.Applicative
+import Data.List (nub)
+
 
 -- | Value annotated with position of parsed input starting from 0
 data Position a = Position Int a
@@ -46,23 +48,40 @@ newtype Parser a = Parser { runParser :: Input -> Parsed a }
 
 -- | Runs given 'Parser' on given input string
 parse :: Parser a -> String -> Parsed a
-parse = error "TODO: define parse"
+parse p s = runParser p (Position 0 s)
 
 -- | Runs given 'Parser' on given input string with erasure of @Parsed a@ to @Maybe a@
 parseMaybe :: Parser a -> String -> Maybe a
-parseMaybe = error "TODO: define parseMaybe"
+parseMaybe p s = case parse p s of
+  Parsed val _ -> Just val
+  Failed _     -> Nothing
 
 instance Functor Parser where
-  fmap = error "TODO: define fmap (Parser)"
+  fmap f p = Parser $ \inp ->
+    case runParser p inp of
+      Parsed val rest -> Parsed (f val) rest
+      Failed err      -> Failed err
 
 instance Applicative Parser where
-  pure = error "TODO: define pure (Parser)"
-  (<*>) = error " TODO: define <*> (Parser)"
-
+  pure a = Parser $ \inp -> Parsed a inp
+  pf <*> pa = Parser $ \inp ->
+    case runParser pf inp of
+      Failed err    -> Failed err
+      Parsed f rest -> 
+        case runParser pa rest of
+          Failed err     -> Failed err
+          Parsed a rest' -> Parsed (f a) rest'
+    
 instance Alternative Parser where
-  empty = error "TODO: define empty (Parser)"
+  empty = Parser $ \_ -> Failed []
   -- Note: when both parsers fail, their errors are accumulated and *deduplicated* to simplify debugging
-  (<|>) = error " TODO: define <|> (Parser)"
+  p1 <|> p2 = Parser $ \inp ->
+    case runParser p1 inp of
+      Parsed val rest -> Parsed val rest
+      Failed err      -> 
+        case runParser p2 inp of
+          Parsed val rest -> Parsed val rest
+          Failed err'     -> Failed (nub (err ++ err'))
 
 -- | Parses single character satisfying given predicate
 --
@@ -78,4 +97,9 @@ instance Alternative Parser where
 -- Failed [Position 0 EndOfInput]
 --
 satisfy :: (Char -> Bool) -> Parser Char
-satisfy = error "TODO: define satisfy"
+satisfy f = Parser $ \(Position pos inp) ->
+  case inp of 
+    [] -> Failed [Position pos EndOfInput]
+    (ch:chs)
+      | f ch      -> Parsed ch (Position (pos + 1) chs)
+      | otherwise -> Failed [Position pos (Unexpected ch)]

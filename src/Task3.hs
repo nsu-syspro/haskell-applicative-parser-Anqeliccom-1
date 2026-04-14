@@ -4,8 +4,12 @@
 module Task3 where
 
 import Parser
-import Data.Char (toLower)
+import Data.Char (toLower, isDigit)
 import Data.List (intercalate)
+import ParserCombinators
+import Control.Applicative
+import Task2
+import Control.Monad (replicateM)
 
 -- | JSON representation
 --
@@ -37,8 +41,63 @@ data JValue =
 -- >>> parse json "{{}}"
 -- Failed [PosError 0 (Unexpected '{'),PosError 1 (Unexpected '{')]
 --
+
+skipSpaces :: Parser a -> Parser a
+skipSpaces p = spaces *> p <* spaces
+
+symbol :: String -> Parser String
+symbol s = skipSpaces (string s)
+
+sepByComma :: Parser a -> Parser [a]
+sepByComma p = (:) <$> p <*> many (symbol "," *> p)
+
+jNull :: Parser JValue
+jNull = JNull <$ string "null"
+
+jBool :: Parser JValue
+jBool = (JBool True <$ string "true") <|> (JBool False <$ string "false")
+
+jNumber :: Parser JValue
+jNumber = JNumber . read <$> numberStr
+  where
+    sign = string "-" <|> pure ""
+    integer = string "0" <|> ((:) <$> nonZeroDigit <*> many digit)
+    fraction = ((:) <$> char '.' <*> some digit) <|> pure ""
+
+    exponent' = ((\e s ds -> e : s ++ ds)
+      <$> satisfy (\ch -> ch == 'e' || ch == 'E')
+      <*> (string "+" <|> string "-" <|> pure "")
+      <*> some digit) <|> pure ""
+
+    numberStr = (\s i f e -> s ++ i ++ f ++ e) <$> sign <*> integer <*> fraction <*> exponent'
+
+pString :: Parser String
+pString = char '"' *> (concat <$> many jChar) <* char '"'
+  where
+    jChar = ((:[]) <$> satisfy (\ch -> ch /= '"' && ch /= '\\')) <|> (char '\\' *> escape)
+
+    escape = ("\\" ++) <$> choice
+      [ "\"" <$ char '"', "\\" <$ char '\\', "/" <$ char '/',
+        "n" <$ char 'n', "r" <$ char 'r', "t" <$ char 't',
+        "b" <$ char 'b', "f" <$ char 'f',
+        ('u' :) <$ char 'u' <*> replicateM 4 hexDigit
+      ]
+
+    hexDigit = satisfy (\ch -> isDigit ch || ch `elem` "abcdefABCDEF")
+
+jString :: Parser JValue
+jString = JString <$> pString
+
+jArray :: Parser JValue
+jArray = JArray <$> (char '[' *> (sepByComma json <|> (spaces *> pure [])) <* char ']')
+
+jObject :: Parser JValue
+jObject = JObject <$> (char '{' *> (sepByComma pair <|> (spaces *> pure [])) <* char '}')
+  where
+    pair = (\k _ v -> (k, v)) <$> skipSpaces pString <*> string ":" <*> json
+
 json :: Parser JValue
-json = error "TODO: define json"
+json = skipSpaces (choice [jNull, jBool, jNumber, jString, jArray, jObject])
 
 -- * Rendering helpers
 
